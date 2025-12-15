@@ -1,13 +1,13 @@
 # EnumClasses.jl
 Porting to Julia of enum classes in C++. 
 
-This package introduce the `abstract type EnumClass`, as subtype of `Enum`, asn the macro `@enumclass` that generated enums value with similar behavior as `enum class` in C++. `EnumClass` types are Scoped Enums with overloaded bitwise operators to easily allow bitflags in Julia like in C++. This class solves the two main throwback of `@enum`, which is, two differents enums type cannot have the same enum value, and the enum values cannot be used, out of the box, in bitwise operations. 
+This package introduce the `abstract type EnumClass`, as subtype of `Enum`, and the macro `@enumclass` that generates enums value with similar behavior as `enum class` in C++. `EnumClass` types are scoped enums with overloaded bitwise operators to easily allow bitflags in Julia like in C++. This class solves the two main throwback of `@enum`, which is, two differents enums type cannot have the same enum value, and the enum values cannot be used, out of the box, in bitwise operations. 
 
 This package  merges the ideas of two popular packages [EnumX.jl](https://github.com/fredrikekre/EnumX.jl) and [BitFlags.jl](https://github.com/jmert/BitFlags.jl). 
 
 As in `EnumX.jl`, `@enumclass` defines a module in which it defines the enum values. As in `BitFlags.jl`, bitwise operator are oveloaded to accept also `EnumClass` object. 
 
-To use the package, first add it to the your Registry
+To use the package, first add it 
 
 ``` julia
 
