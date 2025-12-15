@@ -12,8 +12,7 @@ To use the package, first add it to the your Registry
 ``` julia
 
 julia> import Pkg
-julia> Pkg.add(https://github.com/AntoninoDAnna/EnumClasses.jl.git)
-
+julia> Pkg.add EnumClasses
 ```
 
 Then you can used as
