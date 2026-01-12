@@ -83,7 +83,11 @@ end
 
 Base.:~(x::T) where {T<:EnumClass} = Base.:~(basetype(T)(x))
 
+import Base: getindex,setindex!
 
+Base.getindex(A::AbstractArray,I::T...) where {T<:EnumClass} = Base.getindex(A,Int64.(I)...)
+
+Base.setindex!(A::AbstractArray,x,I::T...) where {T<:EnumClass} = Base.setindex!(A,x, Int64.(I)...)
 
 
 @noinline arg_error(x) = throw(ArgumentError(x))
@@ -132,7 +136,7 @@ Main.Fruits.Type
 
 ```
 WindowFlag.
-`@enumclass` can be also used as bitflags. 
+`@enumclass` can be also used as bitflags.
 ```@jldoctest
 
 julia> @enumclass WindowFlag::UInt32 begin
@@ -172,7 +176,7 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     typename = T;
     _T = :Type
     if isa(T,Expr) && T.head === :(::) && length(T.args) == 2 && isa(T.args[1],Symbol)
-        # this deal with type defined as Train::Int64     
+        # this deal with type defined as Train::Int64
         typename = T.args[1]
         basetype = Core.eval(__module__,T.args[2])
         if !isa(basetype, DataType) || !(basetype<:Integer) || !(isbitstype(basetype))
@@ -197,7 +201,7 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
         if isa(s,Symbol)
             if i == typemin(basetype) && !isempty(values)
                 # i start at zero(basetype), so if it get to be typemin
-                # it mean that we had an overflow 
+                # it mean that we had an overflow
                 arg_error(LazyString("overflow in value \"", s, "\" of EnumClass"))
             end
         elseif isa(s,Expr) &&
@@ -264,6 +268,5 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     end
     return Expr(:toplevel, Expr(:module,false,esc(modname),blk),nothing)
 end
-    
-end
 
+end

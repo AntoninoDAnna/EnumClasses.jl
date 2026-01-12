@@ -1,6 +1,6 @@
 using Revise, EnumClasses
 
-# check that declarations are working 
+# check that declarations are working
 @enumclass Fruits apple=1 orange=2 kiwi=3
 @enumclass Test2 a=1 b c d
 @enumclass Test3 a b=3 c d=6
@@ -38,7 +38,6 @@ using EnumClasses
 end
 end
 
-
-
-
-     
+a = zeros(length(instances(Test2.Type)))
+a[Test2.a] = 1.0
+println(a[Test3.b])
