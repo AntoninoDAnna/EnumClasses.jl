@@ -1,7 +1,13 @@
 using Revise, EnumClasses
 
 # check that declarations are working
-@enumclass Fruits apple=1 orange=2 kiwi=3
+@doc raw"
+     Fruits apple=1 orange kiwi
+
+Fruits enumclass.
+"
+@enum Fruits apple=1 orange=2 kiwi=3
+
 @enumclass Test2 a=1 b c d
 @enumclass Test3 a b=3 c d=6
 @enumclass Test4::Int16 a b c d

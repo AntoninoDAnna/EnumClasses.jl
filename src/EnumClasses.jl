@@ -83,11 +83,13 @@ end
 
 Base.:~(x::T) where {T<:EnumClass} = Base.:~(basetype(T)(x))
 
-import Base: getindex,setindex!
+import Base: getindex,setindex!,to_index
 
 Base.getindex(A::AbstractArray,I::T...) where {T<:EnumClass} = Base.getindex(A,Int64.(I)...)
 
 Base.setindex!(A::AbstractArray,x,I::T...) where {T<:EnumClass} = Base.setindex!(A,x, Int64.(I)...)
+
+Base.to_index(I::T) where {T<:EnumClass} = to_index(Int64(I))
 
 
 @noinline arg_error(x) = throw(ArgumentError(x))
@@ -266,7 +268,8 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
             push!(blk.args,:(const $(esc(sym)) = $(esc(_T))($i)))
         end
     end
-    return Expr(:toplevel, Expr(:module,false,esc(modname),blk),nothing)
+    mdoc = Expr(:block,Expr(:meta,:doc),esc(modname))
+    return Expr(:toplevel, Expr(:module,false,esc(modname),blk),mdoc,nothing)
 end
 
 end
