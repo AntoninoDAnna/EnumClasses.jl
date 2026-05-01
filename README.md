@@ -1,7 +1,7 @@
 # EnumClasses.jl
-Porting to Julia of enum classes in C++. 
+Porting to Julia of C++ enum classes.
 
-This package introduce the `abstract type EnumClass`, as subtype of `Enum`, and the macro `@enumclass` that generates enums value with similar behavior as `enum class` in C++. `EnumClass` types are scoped enums with overloaded bitwise operators to easily allow bitflags in Julia like in C++. This class solves the two main throwback of `@enum`, which is, two differents enums type cannot have the same enum value, and the enum values cannot be used, out of the box, in bitwise operations. 
+This package introduce the `abstract type EnumClass` as subtype of `Enum`, and the macro `@enumclass` that generates enums value with similar behavior as `enum class` in C++. `EnumClass` types are scoped enums with overloaded bitwise operators to easily allow bitflags in Julia like in C++. This class solves the two main throwback of `@enum`, which is, two differents enums type cannot have a element with the same name, and the enum elements cannot be used out of the box in bitwise operations. 
 
 This package  merges the ideas of two popular packages [EnumX.jl](https://github.com/fredrikekre/EnumX.jl) and [BitFlags.jl](https://github.com/jmert/BitFlags.jl). 
 
@@ -10,15 +10,13 @@ As in `EnumX.jl`, `@enumclass` defines a module in which it defines the enum val
 To use the package, first add it 
 
 ``` julia
-
 julia> import Pkg
-julia> Pkg.add EnumClasses
+julia> Pkg.add("EnumClasses")
 ```
 
-Then you can used as
+Then you can use it as
 
 ``` julia
-
 julia> using EnumClasses
 
 julia> @enumclass Fruits apple=1 orange=2 kiwi=3
@@ -27,7 +25,7 @@ julia> f(x::Fruits.Type) = "I'm a Fruit with value: \$(Int(x))"
 f (generic function with 1 method)
 
 julia> f(Fruits.apple)
-"I'm a Fruit with: 1"
+"I'm a Fruit with value: 1"
 
 julia> Fruits.apple
 apple::Type = 1
@@ -47,7 +45,6 @@ As shown in the last line, the type of `Fruits.apple` is `Fruits.Type`, this is 
 Additionally, the EnumClasses can also be used as bit-flags ase
 
 ``` julia
-
 julia> @enumclass WindowFlag::UInt32 begin
            Fullscreen         =  0x00000001
            #...
