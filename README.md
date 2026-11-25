@@ -31,10 +31,10 @@ julia> Fruits.apple
 apple::T = 1
 
 julia> Fruits.T
-EnumClass Main.Fruits.T:
-apple = 1
-orange = 2
-kiwi = 3
+Enum type Fruits.T <: EnumClass{Int32} with 3 instances:
+ Fruits.apple  = 1
+ Fruits.orange = 2
+ Fruits.kiwi   = 3
 
 julia> print(typeof(Fruits.apple))
 Main.Fruits.T

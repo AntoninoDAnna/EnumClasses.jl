@@ -44,17 +44,24 @@ function Base.show(io::IO, ::MIME"text/plain", x::EnumClass)
     show(io, Integer(x))
 end
 
+# same layout as EnumX:
+#   Enum type Fruits.T <: EnumClass{Int32} with 3 instances:
+#    Fruits.apple  = 1
+#    ...
 function Base.show(io::IO, m::MIME"text/plain", t::Type{<:EnumClass})
-    if isconcretetype(t)
-        print(io, "EnumClass ")
-        Base.show_datatype(io, t)
-        print(io, ":")
-        for (sym, v) in symbol_map(t)
-            print(io, "\n", sym, " = ")
-            show(io, v)
-        end
-    else
+    if !isconcretetype(t)
         invoke(show, Tuple{IO, MIME"text/plain", Type}, io, m, t)
+        return
+    end
+    scope = nameof(parentmodule(t))
+    n = length(instances(t))
+    entries = [string(scope, ".", sym) => v for (sym, v) in symbol_map(t)]
+    width = maximum(e -> textwidth(e.first), entries; init=0)
+    print(io, "Enum type ", scope, ".", nameof(t), " <: EnumClass{", basetype(t), "} with ",
+          n, " instance", n == 1 ? "" : "s", n > 0 ? ":" : "")
+    for (name, v) in entries
+        print(io, "\n ", rpad(name, width), " = ")
+        show(io, v)
     end
 end
 
@@ -116,10 +123,10 @@ julia> Fruits.apple
 apple::T = 1
 
 julia> Fruits.T
-EnumClass Main.Fruits.T:
-apple = 1
-orange = 2
-kiwi = 3
+Enum type Fruits.T <: EnumClass{Int32} with 3 instances:
+ Fruits.apple  = 1
+ Fruits.orange = 2
+ Fruits.kiwi   = 3
 
 julia> print(typeof(Fruits.apple))
 Main.Fruits.T
