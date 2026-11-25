@@ -14,10 +14,11 @@ using EnumClasses
     Maximized  = 0x00000080
 end
 @enumclass Other::UInt32 P=0x1 Q=0x2
+@enumclass Alias a=1 b=1 c=3
 "Documented enumclass"
 @enumclass Documented x y
 end
-using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented
+using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented, Alias
 
 # expand the macro in a fresh module and return the error it throws
 macro_error(ex) = try
@@ -77,6 +78,16 @@ end
         @test endswith(sprint(show, Fruits.apple), "Fruits.apple")
     end
 
+    @testset "aliases" begin
+        @test Alias.b === Alias.a
+        @test string(Alias.b) == "a"          # the first name is printed
+        @test instances(Alias.T) == (Alias.a, Alias.c)
+        @test_throws ArgumentError Alias.T(2) # values are not a contiguous range
+        @test typemin(Alias.T) === Alias.a && typemax(Alias.T) === Alias.c
+        @test occursin("b = 1", sprint(show, MIME"text/plain"(), Alias.T))
+        @test macro_error(:(@enumclass E a=1 b=1)) === nothing
+    end
+
     @testset "docstring" begin
         @test occursin("Documented enumclass", string(@doc Defs.Documented))
     end
@@ -110,7 +121,6 @@ end
     @testset "macro errors" begin
         @test macro_error(:(@enumclass E)) isa ArgumentError
         @test macro_error(:(@enumclass E a b a)) isa ArgumentError        # duplicate name
-        @test macro_error(:(@enumclass E a=1 b=1)) isa ArgumentError      # duplicate value
         @test macro_error(:(@enumclass E a=2 b=1 c)) isa ArgumentError    # auto value collides
         @test macro_error(:(@enumclass E::UInt8 a=255 b)) isa ArgumentError  # overflow
         @test macro_error(:(@enumclass E::UInt8 a=300)) isa ArgumentError    # out of range

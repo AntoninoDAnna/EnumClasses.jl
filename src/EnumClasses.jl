@@ -5,6 +5,7 @@ using Base.Enums: basetype
 export EnumClass, @enumclass
 
 function namemap end
+function symbol_map end
 
 @doc """
     EnumClass{T} <: Base.Enum{T} where {T<Integer}
@@ -48,9 +49,9 @@ function Base.show(io::IO, m::MIME"text/plain", t::Type{<:EnumClass})
         print(io, "EnumClass ")
         Base.show_datatype(io, t)
         print(io, ":")
-        for x in instances(t)
-            print(io, "\n", Symbol(x), " = ")
-            show(io, Integer(x))
+        for (sym, v) in symbol_map(t)
+            print(io, "\n", sym, " = ")
+            show(io, v)
         end
     else
         invoke(show, Tuple{IO, MIME"text/plain", Type}, io, m, t)
@@ -92,6 +93,9 @@ end
     @enumclass Name[::BaseType] value1[=x] value2[=y]
 
 Create a `EnumClass{Basetype}` subtype with name `Name` and enum member values of `value1` and `value2` with optional assigned values of `x` and `y`, respectively. `EnumClass` differs from regular `Enum` in being scoped in a Module called `Name`. So to refer to `value1` one as to call `Name.value1`.
+Several names can share a value if the value is given explicitly (`b = 1` after `a = 1`): they are
+the same instance, and the first name is the one used for printing. An automatically assigned value
+that collides with an earlier one is an error.
 The main throwback of this implementation is that `Name`, being the name of the module, cannot be used as a type. The type of the enum members is `Name.T`, so `T` cannot be used as a member name.
 
 # Examples
@@ -169,17 +173,18 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     elseif !isa(T,Symbol)
         arg_error(LazyString("Invalid type expression for EnumClass ",T))
     end
+    names = Vector{Symbol}()
     values = Vector{basetype}()
     seen = Set{Symbol}()
     namemap = Dict{basetype,Symbol}()
     lo = hi = i  =  zero(basetype)
-    hasexpr = false
 
     if length(syms) == 1 && syms[1] isa Expr && syms[1].head === :block
         syms = syms[1].args
     end
     for s in syms
         s isa LineNumberNode && continue
+        explicit = false
         if isa(s,Symbol)
             if i == typemin(basetype) && !isempty(values)
                 # i start at zero(basetype), so if it get to be typemin
@@ -200,7 +205,7 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
             end
             i = convert(basetype, i)
             s = s.args[1]
-            hasexpr = true
+            explicit = true
         else
             arg_error(LazyString("invalid argument for EnumClass ", typename, ": ", s))
         end
@@ -211,15 +216,19 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
         if s === _T
             arg_error(LazyString("invalid name for EnumClass ", typename, "; \"",s,"\" is reserved for the EnumClass type"))
         end
-        if hasexpr && haskey(namemap,i)
-            arg_error(LazyString("both ",s," and ", namemap[i]," have value ", i, " in EnumClass ", typename, "; values must be unique"))
+        if s in seen
+            arg_error(LazyString("name \"", s, "\" in EnumClass ", typename, " is not unique"))
+        end
+        # an explicitly repeated value makes an alias; an automatically
+        # assigned one that collides is most likely a mistake
+        if !explicit && haskey(namemap,i)
+            arg_error(LazyString("both ",s," and ", namemap[i]," have value ", i, " in EnumClass ", typename,
+                                 "; give ", s, " an explicit value to make it an alias"))
         end
 
-        namemap[i] = s
+        haskey(namemap,i) || (namemap[i] = s)   # the first name is the one printed
+        push!(names, s)
         push!(values, i)
-        if s in seen
-            arg_error(LazyString("name \"", s, "\" in EnumClass ", typename, "is not unique"))
-        end
         push!(seen,s)
         if length(values) == 1
             lo = hi = i
@@ -232,10 +241,11 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     blk = quote
         primitive type $(esc(_T)) <: EnumClass{$(basetype)} $(sizeof(basetype) * 8) end
         function $(esc(_T))(x::Integer)
-            $(membershiptest(:x,values)) || throw(ArgumentError("Invalid value for Enum $($(QuoteNode(typename))): $(x)."))
+            $(membershiptest(:x,unique(values))) || throw(ArgumentError("Invalid value for Enum $($(QuoteNode(typename))): $(x)."))
             return bitcast($(esc(_T)), convert($(basetype),x))
         end
         EnumClasses.namemap(::Type{$(esc(_T))}) = $(esc(namemap))
+        EnumClasses.symbol_map(::Type{$(esc(_T))}) = $(esc([n => v for (n, v) in zip(names, values)]))
         Base.typemin(x::Type{$(esc(_T))}) = $(esc(_T))($lo)
         Base.typemax(x::Type{$(esc(_T))}) = $(esc(_T))($hi)
         let type_hash = hash($(esc(_T)))
@@ -245,11 +255,11 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
             # precompilation.
             Base.Enums._enum_hash(x::$(esc(_T)), h::UInt) = hash(type_hash, hash(Integer(x), h))
         end
-        let inst = (Any[ $(esc(_T))(v) for v in $values]...,)
+        let inst = (Any[ $(esc(_T))(v) for v in $(unique(values))]...,)
             Base.instances(::Type{$(esc(_T))}) = inst
         end
     end
-    for (i,sym) in namemap
+    for (sym, i) in zip(names, values)
         push!(blk.args,:(const $(esc(sym)) = $(esc(_T))($i)))
     end
     mdoc = Expr(:block,Expr(:meta,:doc),esc(typename))
