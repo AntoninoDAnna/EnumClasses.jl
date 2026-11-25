@@ -98,6 +98,7 @@ Several names can share a value if the value is given explicitly (`b = 1` after 
 the same instance, and the first name is the one used for printing. An automatically assigned value
 that collides with an earlier one is an error.
 The main throwback of this implementation is that `Name`, being the name of the module, cannot be used as a type. The type of the enum members is `Name.T`, so `T` cannot be used as a member name.
+Members defined in a `begin ... end` block can be documented by putting a docstring on the line before them.
 The type can be given another name with the optional first argument `T = TypeName`: `@enumclass T=Kind Fruit apple orange` defines the type `Fruit.Kind`, and then `Kind` is the reserved member name.
 
 # Examples
@@ -192,6 +193,7 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     seen = Set{Symbol}()
     namemap = Dict{basetype,Symbol}()
     lo = hi = i  =  zero(basetype)
+    docs = Expr[]
 
     if length(syms) == 1 && syms[1] isa Expr && syms[1].head === :block
         syms = syms[1].args
@@ -199,6 +201,16 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     for s in syms
         s isa LineNumberNode && continue
         explicit = false
+        # a docstring before a member, inside a begin ... end block, documents that member
+        doc_expr = nothing
+        if Meta.isexpr(s, :macrocall, 4) &&
+           (s.args[1] == GlobalRef(Core, Symbol("@doc")) || s.args[1] === Symbol("@doc"))
+            doc_expr = s
+            # evaluate the docstring in the caller's module, so interpolation and
+            # string macros (md"...") see the caller's bindings
+            doc_expr.args[3] = Core.eval(__module__, doc_expr.args[3])
+            s = s.args[4]
+        end
         if isa(s,Symbol)
             if i == typemin(basetype) && !isempty(values)
                 # i start at zero(basetype), so if it get to be typemin
@@ -246,6 +258,10 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
         push!(names, s)
         push!(values, i)
         push!(seen,s)
+        if doc_expr !== nothing
+            doc_expr.args[4] = s   # document the constant, not the `name = value` expression
+            push!(docs, doc_expr)
+        end
         if length(values) == 1
             lo = hi = i
         else
@@ -277,6 +293,9 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     end
     for (sym, i) in zip(names, values)
         push!(blk.args,:(const $(esc(sym)) = $(esc(_T))($i)))
+    end
+    for doc_expr in docs
+        push!(blk.args, esc(doc_expr))
     end
     mdoc = Expr(:block,Expr(:meta,:doc),esc(typename))
     return Expr(:toplevel, Expr(:module,false,esc(typename),blk),mdoc,nothing)

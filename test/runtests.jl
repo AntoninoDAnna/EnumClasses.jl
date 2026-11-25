@@ -17,10 +17,20 @@ end
 @enumclass Alias a=1 b=1 c=3
 @enumclass Earlier a=5 b=a c d=c
 @enumclass T=Kind Named::UInt8 x y T
+const DOCVALUE = 42
+@enumclass MemberDocs begin
+    "The first member, see $(DOCVALUE)."
+    first
+    second
+    """
+    The third member, with an explicit value.
+    """
+    third = 10
+end
 "Documented enumclass"
 @enumclass Documented x y
 end
-using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented, Alias, Earlier, Named
+using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented, Alias, Earlier, Named, MemberDocs
 
 # expand the macro in a fresh module and return the error it throws
 macro_error(ex) = try
@@ -112,6 +122,10 @@ end
 
     @testset "docstring" begin
         @test occursin("Documented enumclass", string(@doc Defs.Documented))
+        @test occursin("The first member, see 42.", string(@doc MemberDocs.first))
+        @test occursin("explicit value", string(@doc MemberDocs.third))
+        @test Int(MemberDocs.third) == 10
+        @test Int(MemberDocs.second) == 1
     end
 
     @testset "bitwise operators" begin
