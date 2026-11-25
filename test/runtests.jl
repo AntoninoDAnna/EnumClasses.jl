@@ -1,0 +1,126 @@
+using EnumClasses
+using Test
+
+# Definitions must be at top level, so they live in this module.
+module Defs
+using EnumClasses
+@enumclass Fruits apple=1 orange=2 kiwi=3
+@enumclass Auto a b c
+@enumclass Mixed a b=3 c d=6
+@enumclass Unordered b=5 a=1
+@enumclass Small::Int16 a b
+@enumclass Flag::UInt32 begin
+    Fullscreen = 0x00000001
+    Maximized  = 0x00000080
+end
+@enumclass Other::UInt32 P=0x1 Q=0x2
+"Documented enumclass"
+@enumclass Documented x y
+end
+using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented
+
+# expand the macro in a fresh module and return the error it throws
+macro_error(ex) = try
+    m = Module()
+    Core.eval(m, :(using EnumClasses))
+    Core.eval(m, ex)
+    nothing
+catch e
+    e isa LoadError ? e.error : e
+end
+
+@testset "EnumClasses" begin
+    @testset "definition" begin
+        @test Fruits.T <: EnumClass{Int32}
+        @test Fruits.T <: Base.Enum
+        @test Small.T <: EnumClass{Int16}
+        @test Flag.T <: EnumClass{UInt32}
+        @test Int.((Auto.a, Auto.b, Auto.c)) == (0, 1, 2)
+        @test Int.((Mixed.a, Mixed.b, Mixed.c, Mixed.d)) == (0, 3, 4, 6)
+        @test instances(Fruits.T) == (Fruits.apple, Fruits.orange, Fruits.kiwi)
+        @test Fruits.apple isa Fruits.T
+        # same member names in different enums do not clash
+        @test Auto.a !== Mixed.a
+    end
+
+    @testset "constructor" begin
+        @test Fruits.T(2) === Fruits.orange
+        @test_throws ArgumentError Fruits.T(7)
+        @test_throws ArgumentError Mixed.T(5)
+    end
+
+    @testset "typemin/typemax" begin
+        @test typemin(Fruits.T) === Fruits.apple
+        @test typemax(Fruits.T) === Fruits.kiwi
+        @test typemin(Unordered.T) === Unordered.a
+        @test typemax(Unordered.T) === Unordered.b
+    end
+
+    @testset "conversion, ordering, hashing" begin
+        @test Int(Fruits.kiwi) == 3
+        @test Integer(Small.b) === Int16(1)
+        @test Fruits.apple < Fruits.kiwi
+        @test hash(Fruits.apple) == hash(Fruits.apple)
+        @test hash(Fruits.apple) != hash(Unordered.a)   # same value, different type
+        @test Dict(Fruits.apple => 1)[Fruits.apple] == 1
+        io = IOBuffer()
+        write(io, Fruits.kiwi)
+        seekstart(io)
+        @test read(io, Fruits.T) === Fruits.kiwi
+    end
+
+    @testset "display" begin
+        @test string(Fruits.apple) == "apple"
+        @test Symbol(Fruits.apple) === :apple
+        @test sprint(show, MIME"text/plain"(), Fruits.apple) == "apple::T = 1"
+        @test occursin("apple = 1", sprint(show, MIME"text/plain"(), Fruits.T))
+        @test endswith(sprint(show, Fruits.apple), "Fruits.apple")
+    end
+
+    @testset "docstring" begin
+        @test occursin("Documented enumclass", string(@doc Defs.Documented))
+    end
+
+    @testset "bitwise operators" begin
+        @test Flag.Fullscreen | Flag.Maximized === 0x00000081
+        @test Flag.Fullscreen & Flag.Maximized === 0x00000000
+        @test xor(Flag.Fullscreen, Flag.Maximized) === 0x00000081
+        @test ~Flag.Fullscreen === 0xfffffffe
+        @test 0x00000080 | Flag.Fullscreen === 0x00000081
+        @test Flag.Fullscreen | 0x00000080 === 0x00000081
+        # different EnumClass types used to be ambiguous
+        @test Flag.Fullscreen | Other.Q === 0x00000003
+        flag = 0x00000000
+        flag |= Flag.Fullscreen | Flag.Maximized
+        flag &= ~Flag.Maximized
+        @test flag & Flag.Fullscreen != 0
+        @test flag & Flag.Maximized == 0
+    end
+
+    @testset "indexing" begin
+        v = [10, 20, 30]
+        @test v[Fruits.orange] == 20
+        v[Fruits.kiwi] = 99
+        @test v[3] == 99
+        @test [1 2; 3 4][Fruits.apple, Fruits.orange] == 2
+        @test [1 2; 3 4][2, Fruits.apple] == 3
+        @test_throws BoundsError v[Auto.a]   # indexes by value, and Auto.a == 0
+    end
+
+    @testset "macro errors" begin
+        @test macro_error(:(@enumclass E)) isa ArgumentError
+        @test macro_error(:(@enumclass E a b a)) isa ArgumentError        # duplicate name
+        @test macro_error(:(@enumclass E a=1 b=1)) isa ArgumentError      # duplicate value
+        @test macro_error(:(@enumclass E a=2 b=1 c)) isa ArgumentError    # auto value collides
+        @test macro_error(:(@enumclass E::UInt8 a=255 b)) isa ArgumentError  # overflow
+        @test macro_error(:(@enumclass E::UInt8 a=300)) isa ArgumentError    # out of range
+        @test macro_error(:(@enumclass E a=1.5)) isa ArgumentError        # non-integer value
+        @test macro_error(:(@enumclass E::Float64 a)) isa ArgumentError   # bad base type
+        @test macro_error(:(@enumclass E T a)) isa ArgumentError          # reserved name
+        @test macro_error(:(@enumclass E a b)) === nothing
+    end
+
+    @testset "no method ambiguities" begin
+        @test isempty(Test.detect_ambiguities(EnumClasses; recursive=true))
+    end
+end

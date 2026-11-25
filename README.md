@@ -21,26 +21,26 @@ julia> using EnumClasses
 
 julia> @enumclass Fruits apple=1 orange=2 kiwi=3
 
-julia> f(x::Fruits.Type) = "I'm a Fruit with value: \$(Int(x))"
+julia> f(x::Fruits.T) = "I'm a Fruit with value: \$(Int(x))"
 f (generic function with 1 method)
 
 julia> f(Fruits.apple)
 "I'm a Fruit with value: 1"
 
 julia> Fruits.apple
-apple::Type = 1
+apple::T = 1
 
-julia> Fruits.Type
-EnumClass Main.Fruits.Type:
+julia> Fruits.T
+EnumClass Main.Fruits.T:
 apple = 1
 orange = 2
 kiwi = 3
 
 julia> print(typeof(Fruits.apple))
-Main.Fruits.Type
+Main.Fruits.T
 ```
     
-As shown in the last line, the type of `Fruits.apple` is `Fruits.Type`, this is due to the fact the `Fruits` is a module  and therefore it cannot be a type.
+As shown in the last line, the type of `Fruits.apple` is `Fruits.T`, this is due to the fact the `Fruits` is a module  and therefore it cannot be a type.
 
 Additionally, the EnumClasses can also be used as bit-flags ase
 

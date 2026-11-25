@@ -1,6 +1,7 @@
 module EnumClasses
 
 import Core.Intrinsics.bitcast
+using Base.Enums: basetype
 export EnumClass, @enumclass
 
 function namemap end
@@ -11,22 +12,6 @@ function namemap end
 Abstract supertype for all the scoped enum defined with [`@enumclass`](@ref).
     """
 abstract type EnumClass{T} <: Base.Enum{T} end
-
-basetype(::Type{<:EnumClass{T}}) where {T<:Integer} = T
-#(::Type{T})(x::EnumClass{T2}) where {T<:Integer,T2<:Integer} = T(bitcast(T2,x))::T
-Base.cconvert(::Type{T}, x::EnumClass{T2}) where {T<:Integer,T2<:Integer} = T(x)::T
-Base.write(io::IO, x::EnumClass{T}) where {T<:Integer} = write(io, T(x))
-Base.read(io::IO, ::Type{T}) where {T<:EnumClass} = T(read(io, basetype(T)))
-
-"""
-    _enumclass_hash(x::EnumClass, h::UInt)
-
-Compute hash for an enum value `x`. This internal method will be specialized
-for every enum type created through [`@enum`](@ref).
-"""
-_enumclass_hash(x::EnumClass, h::UInt) = invoke(hash, Tuple{Any, UInt}, x, h)
-Base.hash(x::EnumClass, h::UInt) = _enumclass_hash(x, h)
-Base.isless(x::T, y::T) where {T<:EnumClass} = isless(basetype(T)(x), basetype(T)(y))
 
 Base.Symbol(x::EnumClass) = namemap(typeof(x))[Integer(x)]::Symbol
 
@@ -76,20 +61,16 @@ end
 import Base: |, &, xor, nand,nor
 
 for op in (:|,:&,:xor,:nand,:nor)
-    @eval $(op)(x::T,y::T) where {T<:EnumClass} = $(op)(basetype(T)(x),basetype(T).(y))
+    # covers same-type and mixed-type EnumClass arguments; without it the two
+    # methods below are ambiguous when both arguments are EnumClasses
+    @eval $(op)(x::T1,y::T2) where {T1<:EnumClass,T2<:EnumClass} = $(op)(basetype(T1)(x),basetype(T2)(y))
     @eval $(op)(x::T,y) where {T<:EnumClass} = $(op)(basetype(T)(x),y)
     @eval $(op)(x,y::T) where {T<:EnumClass} = $(op)(x,basetype(T)(y))
 end
 
 Base.:~(x::T) where {T<:EnumClass} = Base.:~(basetype(T)(x))
 
-import Base: getindex,setindex!,to_index
-
-Base.getindex(A::AbstractArray,I::T...) where {T<:EnumClass} = Base.getindex(A,Int64.(I)...)
-
-Base.setindex!(A::AbstractArray,x,I::T...) where {T<:EnumClass} = Base.setindex!(A,x, Int64.(I)...)
-
-Base.to_index(I::T) where {T<:EnumClass} = to_index(Int64(I))
+Base.to_index(I::EnumClass) = Base.to_index(Int(I))
 
 
 @noinline arg_error(x) = throw(ArgumentError(x))
@@ -111,30 +92,30 @@ end
     @enumclass Name[::BaseType] value1[=x] value2[=y]
 
 Create a `EnumClass{Basetype}` subtype with name `Name` and enum member values of `value1` and `value2` with optional assigned values of `x` and `y`, respectively. `EnumClass` differs from regular `Enum` in being scoped in a Module called `Name`. So to refer to `value1` one as to call `Name.value1`.
-The main throwback of this implementation is that `Name`, being the name of the module, cannot be used as a type. The type of the enum member is `Name.Type`
+The main throwback of this implementation is that `Name`, being the name of the module, cannot be used as a type. The type of the enum members is `Name.T`, so `T` cannot be used as a member name.
 
 # Examples
 
 ```@jldoctest
 julia> @enumclass Fruits apple=1 orange=2 kiwi=3
 
-julia> f(x::Fruits.Type) = "I'm a Fruit with value: \$(Int(x))"
+julia> f(x::Fruits.T) = "I'm a Fruit with value: \$(Int(x))"
 f (generic function with 1 method)
 
 julia> f(Fruits.apple)
 "I'm a Fruit with: 1"
 
 julia> Fruits.apple
-apple::Type = 1
+apple::T = 1
 
-julia> Fruits.Type
-EnumClass Main.Fruits.Type:
+julia> Fruits.T
+EnumClass Main.Fruits.T:
 apple = 1
 orange = 2
 kiwi = 3
 
 julia> print(typeof(Fruits.apple))
-Main.Fruits.Type
+Main.Fruits.T
 
 ```
 WindowFlag.
@@ -176,7 +157,7 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
 
     basetype = Int32;
     typename = T;
-    _T = :Type
+    _T = :T
     if isa(T,Expr) && T.head === :(::) && length(T.args) == 2 && isa(T.args[1],Symbol)
         # this deal with type defined as Train::Int64
         typename = T.args[1]
@@ -188,7 +169,6 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     elseif !isa(T,Symbol)
         arg_error(LazyString("Invalid type expression for EnumClass ",T))
     end
-    modname = typename;
     values = Vector{basetype}()
     seen = Set{Symbol}()
     namemap = Dict{basetype,Symbol}()
@@ -215,6 +195,9 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
             if !isa(i, Integer)
                     arg_error(LazyString("invalid value for EnumClass ", typename, ", ", s, "; values must be integers"))
             end
+            if !(typemin(basetype) <= i <= typemax(basetype))
+                arg_error(LazyString("invalid value for EnumClass ", typename, ", ", s, "; value ", i, " does not fit in ", basetype))
+            end
             i = convert(basetype, i)
             s = s.args[1]
             hasexpr = true
@@ -224,6 +207,9 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
         s = s::Symbol
         if !Base.isidentifier(s)
             arg_error(LazyString("invalid name for EnumClass ", typename, "; \"",s,"\" is not a valid identifier"))
+        end
+        if s === _T
+            arg_error(LazyString("invalid name for EnumClass ", typename, "; \"",s,"\" is reserved for the EnumClass type"))
         end
         if hasexpr && haskey(namemap,i)
             arg_error(LazyString("both ",s," and ", namemap[i]," have value ", i, " in EnumClass ", typename, "; values must be unique"))
@@ -239,14 +225,14 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
             lo = hi = i
         else
             hi = max(hi,i)
+            lo = min(lo,i)
         end
         i += oneunit(i)
     end
     blk = quote
-        import Base
         primitive type $(esc(_T)) <: EnumClass{$(basetype)} $(sizeof(basetype) * 8) end
         function $(esc(_T))(x::Integer)
-            $(membershiptest(:x,values)) || args_error($(Expr(:quote, typename)), x)
+            $(membershiptest(:x,values)) || throw(ArgumentError("Invalid value for Enum $($(QuoteNode(typename))): $(x)."))
             return bitcast($(esc(_T)), convert($(basetype),x))
         end
         EnumClasses.namemap(::Type{$(esc(_T))}) = $(esc(namemap))
@@ -257,19 +243,17 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
             # `Base.hash` for their own enum types without overwriting the
             # method we would define here. This avoids a warning for
             # precompilation.
-            EnumClasses._enumclass_hash(x::$(esc(_T)), h::UInt) = hash(type_hash, hash(Integer(x), h))
+            Base.Enums._enum_hash(x::$(esc(_T)), h::UInt) = hash(type_hash, hash(Integer(x), h))
         end
         let inst = (Any[ $(esc(_T))(v) for v in $values]...,)
             Base.instances(::Type{$(esc(_T))}) = inst
         end
     end
-    if isa(typename,Symbol)
-        for (i,sym) in namemap
-            push!(blk.args,:(const $(esc(sym)) = $(esc(_T))($i)))
-        end
+    for (i,sym) in namemap
+        push!(blk.args,:(const $(esc(sym)) = $(esc(_T))($i)))
     end
-    mdoc = Expr(:block,Expr(:meta,:doc),esc(modname))
-    return Expr(:toplevel, Expr(:module,false,esc(modname),blk),mdoc,nothing)
+    mdoc = Expr(:block,Expr(:meta,:doc),esc(typename))
+    return Expr(:toplevel, Expr(:module,false,esc(typename),blk),mdoc,nothing)
 end
 
 end

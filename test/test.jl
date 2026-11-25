@@ -44,6 +44,6 @@ using EnumClasses
 end
 end
 
-a = zeros(length(instances(Test2.Type)))
+a = zeros(length(instances(Test2.T)))
 a[Test2.a] = 1.0
 println(a[Test3.b])
