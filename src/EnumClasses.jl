@@ -90,7 +90,7 @@ end
 
 
 """
-    @enumclass Name[::BaseType] value1[=x] value2[=y]
+    @enumclass [T=TypeName] Name[::BaseType] value1[=x] value2[=y]
 
 Create a `EnumClass{Basetype}` subtype with name `Name` and enum member values of `value1` and `value2` with optional assigned values of `x` and `y`, respectively. `EnumClass` differs from regular `Enum` in being scoped in a Module called `Name`. So to refer to `value1` one as to call `Name.value1`.
 A value can also be the name of an earlier member (`b = a`), which makes `b` an alias of `a`.
@@ -98,6 +98,7 @@ Several names can share a value if the value is given explicitly (`b = 1` after 
 the same instance, and the first name is the one used for printing. An automatically assigned value
 that collides with an earlier one is an error.
 The main throwback of this implementation is that `Name`, being the name of the module, cannot be used as a type. The type of the enum members is `Name.T`, so `T` cannot be used as a member name.
+The type can be given another name with the optional first argument `T = TypeName`: `@enumclass T=Kind Fruit apple orange` defines the type `Fruit.Kind`, and then `Kind` is the reserved member name.
 
 # Examples
 
@@ -158,11 +159,20 @@ false
 ```
 """
 macro enumclass(T::Union{Symbol,Expr}, syms...)
-    isempty(syms) && arg_error(LazyString("no arguments given for EnumClass", T))
+    _T = :T
+    if isa(T,Expr) && T.head === :(=) && length(T.args) == 2 && T.args[1] === :T
+        # optional first argument `T = TypeName` chooses the name of the generated type
+        _T = T.args[2] isa QuoteNode ? T.args[2].value : T.args[2]
+        if !isa(_T,Symbol) || !Base.isidentifier(_T)
+            arg_error(LazyString("invalid type name for EnumClass: ", T))
+        end
+        isempty(syms) && arg_error(LazyString("no name given for EnumClass after ", T))
+        T, syms = syms[1], syms[2:end]
+    end
+    isempty(syms) && arg_error(LazyString("no arguments given for EnumClass ", T))
 
     basetype = Int32;
     typename = T;
-    _T = :T
     if isa(T,Expr) && T.head === :(::) && length(T.args) == 2 && isa(T.args[1],Symbol)
         # this deal with type defined as Train::Int64
         typename = T.args[1]
@@ -173,6 +183,9 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
         end
     elseif !isa(T,Symbol)
         arg_error(LazyString("Invalid type expression for EnumClass ",T))
+    end
+    if _T === typename
+        arg_error(LazyString("invalid type name for EnumClass ", typename, "; the type cannot have the same name as the EnumClass"))
     end
     names = Vector{Symbol}()
     values = Vector{basetype}()

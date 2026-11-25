@@ -16,10 +16,11 @@ end
 @enumclass Other::UInt32 P=0x1 Q=0x2
 @enumclass Alias a=1 b=1 c=3
 @enumclass Earlier a=5 b=a c d=c
+@enumclass T=Kind Named::UInt8 x y T
 "Documented enumclass"
 @enumclass Documented x y
 end
-using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented, Alias, Earlier
+using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented, Alias, Earlier, Named
 
 # expand the macro in a fresh module and return the error it throws
 macro_error(ex) = try
@@ -94,6 +95,19 @@ end
         @test Int(Earlier.c) == 6                 # auto-increment continues from the referenced value
         @test Earlier.d === Earlier.c
         @test macro_error(:(@enumclass E a b=c c)) isa UndefVarError   # only earlier members
+    end
+
+    @testset "custom type name" begin
+        @test Named.x isa Named.Kind
+        @test Named.Kind <: EnumClass{UInt8}
+        @test Named.T isa Named.Kind          # `T` is an ordinary member here
+        @test Int(Named.T) == 2
+        @test sprint(show, MIME"text/plain"(), Named.x) == "x::Kind = 0x00"
+        @test macro_error(:(@enumclass T=Kind E a Kind)) isa ArgumentError  # reserved name
+        @test macro_error(:(@enumclass T=E E a)) isa ArgumentError          # same as the enum
+        @test macro_error(:(@enumclass T=1 E a)) isa ArgumentError
+        @test macro_error(:(@enumclass T=Kind)) isa ArgumentError
+        @test macro_error(:(@enumclass T=:Kind E a)) === nothing
     end
 
     @testset "docstring" begin
