@@ -134,6 +134,29 @@ end
         @test macro_error(:(@enumclass T=:Kind E a)) === nothing
     end
 
+    @testset "alias option" begin
+        m = Module()
+        Core.eval(m, :(using EnumClasses))
+        Core.eval(m, :(@enumclass alias=Fruit Fruits apple orange))
+        @test m.Fruit === m.Fruits.T
+        Core.eval(m, :(@enumclass alias=VegKind T=Kind Veg a b))     # options in any order
+        @test m.VegKind === m.Veg.Kind
+        Core.eval(m, :(@enumclass alias=Fruit Fruits apple orange kiwi))  # re-running is allowed
+        @test m.Fruit === m.Fruits.T && length(instances(m.Fruit)) == 3
+
+        Core.eval(m, :(const Taken = 1))
+        @test_throws ArgumentError Core.eval(m, :(@enumclass alias=Taken E1 a))   # existing global
+        @test_throws ArgumentError Core.eval(m, :(@enumclass alias=sin E2 a))     # imported from Base
+        @test_throws ArgumentError Core.eval(m, :(@enumclass alias=Fruit E3 a))   # another enum's alias
+        @test m.Taken == 1 && m.Fruit === m.Fruits.T                              # left untouched
+        @test !isdefined(m, :E1) && !isdefined(m, :E2) && !isdefined(m, :E3)      # nothing created
+
+        @test macro_error(:(@enumclass alias=E E a)) isa ArgumentError            # same as the enum
+        @test macro_error(:(@enumclass alias=1 E a)) isa ArgumentError
+        @test macro_error(:(@enumclass alias=A alias=B E a)) isa ArgumentError    # given twice
+        @test macro_error(:(@enumclass alias=A)) isa ArgumentError
+    end
+
     @testset "docstring" begin
         @test occursin("Documented enumclass", string(@doc Defs.Documented))
         @test occursin("The first member, see 42.", string(@doc MemberDocs.first))

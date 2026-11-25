@@ -83,6 +83,19 @@ Base.to_index(I::EnumClass) = Base.to_index(Int(I))
 
 @noinline arg_error(x) = throw(ArgumentError(x))
 
+# Throw unless `alias` is free in module `m`, or is the alias left by an earlier
+# definition of the same EnumClass `name` (e.g. when re-running it in the REPL).
+function check_alias(m::Module, alias::Symbol, name::Symbol)
+    isdefined(m, alias) || return nothing
+    v = getglobal(m, alias)
+    if v isa DataType && v <: EnumClass && nameof(parentmodule(v)) === name &&
+       parentmodule(parentmodule(v)) === m
+        return nothing
+    end
+    arg_error(LazyString("cannot define alias ", alias, " for EnumClass ", name, ": `",
+                         alias, "` is already defined in module ", m))
+end
+
 # generate code to test whether expr is in the given set of values
 function membershiptest(expr, values)
     lo, hi = extrema(values)
@@ -97,7 +110,7 @@ end
 
 
 """
-    @enumclass [T=TypeName] Name[::BaseType] value1[=x] value2[=y]
+    @enumclass [T=TypeName] [alias=Alias] Name[::BaseType] value1[=x] value2[=y]
 
 Create a `EnumClass{Basetype}` subtype with name `Name` and enum member values of `value1` and `value2` with optional assigned values of `x` and `y`, respectively. `EnumClass` differs from regular `Enum` in being scoped in a Module called `Name`. So to refer to `value1` one as to call `Name.value1`.
 A value can also be the name of an earlier member (`b = a`), which makes `b` an alias of `a`.
@@ -107,6 +120,7 @@ that collides with an earlier one is an error.
 The main throwback of this implementation is that `Name`, being the name of the module, cannot be used as a type. The type of the enum members is `Name.T`, so `T` cannot be used as a member name.
 Members defined in a `begin ... end` block can be documented by putting a docstring on the line before them.
 The type can be given another name with the optional first argument `T = TypeName`: `@enumclass T=Kind Fruit apple orange` defines the type `Fruit.Kind`, and then `Kind` is the reserved member name.
+With the optional argument `alias = Alias`, the type is also available in the calling module as `Alias`: `@enumclass alias=Fruit Fruits apple orange` defines `const Fruit = Fruits.T`. The alias must not already be defined (or imported) in the calling module, except by an earlier definition of the same EnumClass.
 
 # Examples
 
@@ -166,17 +180,28 @@ julia> is_maximixed = (flag & WindowFlag.Maximized) != 0x0
 false
 ```
 """
-macro enumclass(T::Union{Symbol,Expr}, syms...)
+macro enumclass(args::Union{Symbol,Expr}...)
+    # options come before the name, in any order:
+    #   T = TypeName     name of the generated type (default `T`)
+    #   alias = Alias    also define `const Alias = Name.TypeName` in the calling module
     _T = :T
-    if isa(T,Expr) && T.head === :(=) && length(T.args) == 2 && T.args[1] === :T
-        # optional first argument `T = TypeName` chooses the name of the generated type
-        _T = T.args[2] isa QuoteNode ? T.args[2].value : T.args[2]
-        if !isa(_T,Symbol) || !Base.isidentifier(_T)
-            arg_error(LazyString("invalid type name for EnumClass: ", T))
+    alias = nothing
+    args = Any[args...]
+    given = Set{Symbol}()
+    while !isempty(args) && Meta.isexpr(args[1], :(=), 2) && args[1].args[1] in (:T, :alias)
+        opt = popfirst!(args)
+        key = opt.args[1]
+        val = opt.args[2] isa QuoteNode ? opt.args[2].value : opt.args[2]
+        key in given && arg_error(LazyString("option ", key, " given more than once for EnumClass"))
+        push!(given, key)
+        if !isa(val,Symbol) || !Base.isidentifier(val)
+            arg_error(LazyString("invalid ", key === :T ? "type name" : "alias", " for EnumClass: ", opt))
         end
-        isempty(syms) && arg_error(LazyString("no name given for EnumClass after ", T))
-        T, syms = syms[1], syms[2:end]
+        key === :T ? (_T = val) : (alias = val)
     end
+    isempty(args) && arg_error("no name given for EnumClass")
+    T = popfirst!(args)
+    syms = args
     isempty(syms) && arg_error(LazyString("no arguments given for EnumClass ", T))
 
     basetype = Int32;
@@ -194,6 +219,9 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
     end
     if _T === typename
         arg_error(LazyString("invalid type name for EnumClass ", typename, "; the type cannot have the same name as the EnumClass"))
+    end
+    if alias === typename
+        arg_error(LazyString("invalid alias for EnumClass ", typename, "; the alias cannot have the same name as the EnumClass"))
     end
     names = Vector{Symbol}()
     values = Vector{basetype}()
@@ -305,7 +333,12 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
         push!(blk.args, esc(doc_expr))
     end
     mdoc = Expr(:block,Expr(:meta,:doc),esc(typename))
-    return Expr(:toplevel, Expr(:module,false,esc(typename),blk),mdoc,nothing)
+    modexpr = Expr(:module,false,esc(typename),blk)
+    alias === nothing && return Expr(:toplevel, modexpr, mdoc, nothing)
+    # the check runs before the module is created, so a clash leaves nothing behind
+    check = :($check_alias($__module__, $(QuoteNode(alias)), $(QuoteNode(typename))))
+    aliasdef = :(const $(esc(alias)) = $(Expr(:., esc(typename), QuoteNode(_T))))
+    return Expr(:toplevel, check, modexpr, mdoc, aliasdef, nothing)
 end
 
 end
