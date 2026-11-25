@@ -93,6 +93,7 @@ end
     @enumclass Name[::BaseType] value1[=x] value2[=y]
 
 Create a `EnumClass{Basetype}` subtype with name `Name` and enum member values of `value1` and `value2` with optional assigned values of `x` and `y`, respectively. `EnumClass` differs from regular `Enum` in being scoped in a Module called `Name`. So to refer to `value1` one as to call `Name.value1`.
+A value can also be the name of an earlier member (`b = a`), which makes `b` an alias of `a`.
 Several names can share a value if the value is given explicitly (`b = 1` after `a = 1`): they are
 the same instance, and the first name is the one used for printing. An automatically assigned value
 that collides with an earlier one is an error.
@@ -194,8 +195,10 @@ macro enumclass(T::Union{Symbol,Expr}, syms...)
         elseif isa(s,Expr) &&
                (s.head === :(=) || s.head == :kw) &&
                length(s.args) ==2 && isa(s.args[1],Symbol)
-            # this I believe allows for enums defined as a=10,
-            i =Core.eval(__module__, s.args[2])
+            # value given explicitly: `a = 10`, or `b = a` to reuse an earlier member's value
+            rhs = s.args[2]
+            idx = rhs isa Symbol ? findfirst(==(rhs), names) : nothing
+            i = idx === nothing ? Core.eval(__module__, rhs) : values[idx]
 
             if !isa(i, Integer)
                     arg_error(LazyString("invalid value for EnumClass ", typename, ", ", s, "; values must be integers"))

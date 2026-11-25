@@ -15,10 +15,11 @@ using EnumClasses
 end
 @enumclass Other::UInt32 P=0x1 Q=0x2
 @enumclass Alias a=1 b=1 c=3
+@enumclass Earlier a=5 b=a c d=c
 "Documented enumclass"
 @enumclass Documented x y
 end
-using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented, Alias
+using .Defs: Fruits, Auto, Mixed, Unordered, Small, Flag, Other, Documented, Alias, Earlier
 
 # expand the macro in a fresh module and return the error it throws
 macro_error(ex) = try
@@ -86,6 +87,13 @@ end
         @test typemin(Alias.T) === Alias.a && typemax(Alias.T) === Alias.c
         @test occursin("b = 1", sprint(show, MIME"text/plain"(), Alias.T))
         @test macro_error(:(@enumclass E a=1 b=1)) === nothing
+    end
+
+    @testset "reference to earlier member" begin
+        @test Earlier.b === Earlier.a
+        @test Int(Earlier.c) == 6                 # auto-increment continues from the referenced value
+        @test Earlier.d === Earlier.c
+        @test macro_error(:(@enumclass E a b=c c)) isa UndefVarError   # only earlier members
     end
 
     @testset "docstring" begin
